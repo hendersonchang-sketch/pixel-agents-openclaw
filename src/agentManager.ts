@@ -43,18 +43,16 @@ export async function launchNewTerminal(
 	});
 	terminal.show();
 
-	const sessionId = crypto.randomUUID();
-	terminal.sendText(`claude --session-id ${sessionId}`);
+	// OpenClaw 模式：不需要啟動 Claude CLI，狀態由 OpenClaw Gateway 提供
+	terminal.sendText(`echo "🐾 Pixel Agent #${idx} — OpenClaw 模式已啟動 (polling http://127.0.0.1:8000/status)"`);
 
-	const projectDir = getProjectDirPath(cwd);
-	if (!projectDir) {
-		console.log(`[Pixel Agents] No project dir, cannot track agent`);
-		return;
-	}
+	// OpenClaw 模式不依賴 projectDir（僅用於 placeholder 路徑）
+	// 即使 workspace 為空，也不應阻擋 Agent 建立
+	const projectDir = getProjectDirPath(cwd) || path.join(os.homedir(), '.claude', 'projects', 'openclaw');
 
-	// Pre-register expected JSONL file so project scan won't treat it as a /clear file
-	const expectedFile = path.join(projectDir, `${sessionId}.jsonl`);
-	knownJsonlFiles.add(expectedFile);
+	// OpenClaw 模式不使用 JSONL，使用空的 placeholder 路徑
+	const placeholderFile = path.join(projectDir, `openclaw-agent-${Date.now()}.jsonl`);
+	knownJsonlFiles.add(placeholderFile);
 
 	// Create agent immediately (before JSONL file exists)
 	const id = nextAgentIdRef.current++;
@@ -63,7 +61,7 @@ export async function launchNewTerminal(
 		id,
 		terminalRef: terminal,
 		projectDir,
-		jsonlFile: expectedFile,
+		jsonlFile: placeholderFile,
 		fileOffset: 0,
 		lineBuffer: '',
 		activeToolIds: new Set(),
