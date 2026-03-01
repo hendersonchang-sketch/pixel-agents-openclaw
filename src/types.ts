@@ -17,6 +17,8 @@ export interface AgentState {
 	hadToolsInTurn: boolean;
 	/** Workspace folder name (only set for multi-root workspaces) */
 	folderName?: string;
+	/** OpenClaw adapter instance for polling status */
+	openClawAdapter?: import('./OpenClawAdapter.js').OpenClawAdapter;
 }
 
 export interface PersistedAgent {

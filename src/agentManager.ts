@@ -83,13 +83,14 @@ export async function launchNewTerminal(
 	console.log(`[Pixel Agents] Agent ${id}: created for terminal ${terminal.name}`);
 	webview?.postMessage({ type: 'agentCreated', id, folderName });
 
-	ensureProjectScan(
-		projectDir, knownJsonlFiles, projectScanTimerRef, activeAgentIdRef,
-		nextAgentIdRef, agents, fileWatchers, pollingTimers, waitingTimers, permissionTimers,
-		webview, persistAgents,
-	);
+	// Initialize OpenClaw tracking instead of JSONL file
+	const { OpenClawAdapter } = await import('./OpenClawAdapter.js');
+	const openClawAdapter = new OpenClawAdapter(id, agents, webview);
+	agent.openClawAdapter = openClawAdapter;
+	openClawAdapter.start();
 
-	// Poll for the specific JSONL file to appear
+	// The following code disabled for OpenClaw:
+	/*
 	const pollTimer = setInterval(() => {
 		try {
 			if (fs.existsSync(agent.jsonlFile)) {
@@ -99,9 +100,10 @@ export async function launchNewTerminal(
 				startFileWatching(id, agent.jsonlFile, agents, fileWatchers, pollingTimers, waitingTimers, permissionTimers, webview);
 				readNewLines(id, agents, waitingTimers, permissionTimers, webview);
 			}
-		} catch { /* file may not exist yet */ }
+		} catch { } // file may not exist yet
 	}, JSONL_POLL_INTERVAL_MS);
 	jsonlPollTimers.set(id, pollTimer);
+	*/
 }
 
 export function removeAgent(
@@ -116,6 +118,11 @@ export function removeAgent(
 ): void {
 	const agent = agents.get(agentId);
 	if (!agent) return;
+
+	// Stop OpenClaw
+	if (agent.openClawAdapter) {
+		agent.openClawAdapter.stop();
+	}
 
 	// Stop JSONL poll timer
 	const jpTimer = jsonlPollTimers.get(agentId);
@@ -216,7 +223,15 @@ export function restoreAgents(
 
 		restoredProjectDir = p.projectDir;
 
-		// Start file watching if JSONL exists, skipping to end of file
+		// Try to start OpenClaw immediately
+		import('./OpenClawAdapter.js').then(({ OpenClawAdapter }) => {
+			const openClawAdapter = new OpenClawAdapter(p.id, agents, webview);
+			agent.openClawAdapter = openClawAdapter;
+			openClawAdapter.start();
+		}).catch(console.error);
+
+		// Disabled JSONL polling:
+		/*
 		try {
 			if (fs.existsSync(p.jsonlFile)) {
 				const stat = fs.statSync(p.jsonlFile);
@@ -234,11 +249,12 @@ export function restoreAgents(
 							agent.fileOffset = stat.size;
 							startFileWatching(p.id, agent.jsonlFile, agents, fileWatchers, pollingTimers, waitingTimers, permissionTimers, webview);
 						}
-					} catch { /* file may not exist yet */ }
+					} catch { } // file may not exist yet
 				}, JSONL_POLL_INTERVAL_MS);
 				jsonlPollTimers.set(p.id, pollTimer);
 			}
-		} catch { /* ignore errors during restore */ }
+		} catch { } // ignore errors during restore
+		*/
 	}
 
 	// Advance counters past restored IDs
@@ -252,7 +268,8 @@ export function restoreAgents(
 	// Re-persist cleaned-up list (removes entries whose terminals are gone)
 	doPersist();
 
-	// Start project scan for /clear detection
+	// Avoid /clear detection so we don't start reading JSONL files from OpenClaw:
+	/*
 	if (restoredProjectDir) {
 		ensureProjectScan(
 			restoredProjectDir, knownJsonlFiles, projectScanTimerRef, activeAgentIdRef,
@@ -260,6 +277,7 @@ export function restoreAgents(
 			webview, doPersist,
 		);
 	}
+	*/
 }
 
 export function sendExistingAgents(
